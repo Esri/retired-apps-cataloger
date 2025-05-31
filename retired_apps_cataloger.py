@@ -9,7 +9,7 @@ username = "test"
 password = "test"
 #API_Key = "your_api_key_here"	
 query_param = 'type:"Web Mapping Application"'
-csv_table = "catalog_retired_apps4.csv"
+csv_table = "name_of_your_csv_file.csv"
 owner_lookup = {}
 
 # Define the list of deprecated Configurable Web Apps and other url patterns
@@ -185,60 +185,82 @@ def get_list_of_deprecated_apps(apps):
                 app_list.append(app)
     return app_list
 
-def identify_deprecated_apps(app_list, gis):
-
-    """
-    Identify if the item is a deprecated app based from the list of deprecated portal apps through its URL.
-    
-    Variables: item (URL of the item in Enterprise Portal)
-    Returns: Dataframe with item details if deprecated, otherwise None
-    """
-
-    try:
-        deprecated_rows = []
-        for app in app_list:
+def identify_deprecated_apps_q(queue, gis, results):
+    """Helper function for identifying deprecated apps."""
+    while not queue.empty():
+        try:
+            work = queue.get()
+            if work is None:
+                break
+            app = work[1]
+            deprecated_rows = []
             numberOfSharedGroups, groups_ = get_shared_groups(app)
             owner = app.owner
             owner_categories = get_owner_categories(owner, gis)
-            #org_url_lower = org_url.lower()
             app_url_lower = app.url.lower()
-            if "/apps" in app_url_lower:
-                if any(a in app_url_lower for a in deprecated_portal_apps):
-                    deprecated_rows.append({
-                        "item_id": app.id,
-                        "title": app.title,
-                        "snippet": app.snippet,
-                        "type": app.type,
-                        "access": app.access,
-                        "url": app.url,
-                        "tags": array_to_string(app.tags),
-                        "typeKeywords": array_to_string(app.typeKeywords),
-                        "itemUrl": build_item_Url(app.id),
-                        "numViews": app.numViews,
-                        "modified": convert_epoch_to_datetime(app.modified),
-                        "lastEditDate": convert_epoch_to_datetime(app.modified),
-                        "lastViewed": convert_epoch_to_datetime(app.lastViewed),
-                        "created": convert_epoch_to_datetime(app.created),
-                        "protected": get_is_protected(app),
-                        "contentStatus": app.content_status,
-                        "owner": owner,
-                        "Owner_Category": owner_categories,
-                        "numberOfSharedGroups": numberOfSharedGroups,
-                        "groups_": groups_,
-                        "deleted": "",
-                    })
-                else:
-                    print(f"Item {app.id} is not a deprecated app based on URL.")
-            else:
-                print(f"Item {app.id} does not match the expected URL pattern.")
-        if deprecated_rows:
-            return pd.DataFrame(deprecated_rows)
+            if "/apps" in app_url_lower and any(a in app_url_lower for a in deprecated_portal_apps):
+                deprecated_rows.append({
+                    "item_id": app.id,
+                    "title": app.title,
+                    "snippet": app.snippet,
+                    "type": app.type,
+                    "access": app.access,
+                    "url": app.url,
+                    "tags": array_to_string(app.tags),
+                    "typeKeywords": array_to_string(app.typeKeywords),
+                    "itemUrl": build_item_Url(app.id),
+                    "numViews": app.numViews,
+                    "modified": convert_epoch_to_datetime(app.modified),
+                    "lastEditDate": convert_epoch_to_datetime(app.modified),
+                    "lastViewed": convert_epoch_to_datetime(app.lastViewed),
+                    "created": convert_epoch_to_datetime(app.created),
+                    "protected": get_is_protected(app),
+                    "contentStatus": app.content_status,
+                    "owner": owner,
+                    "Owner_Category": owner_categories,
+                    "numberOfSharedGroups": numberOfSharedGroups,
+                    "groups_": groups_,
+                    "deleted": "",
+                })
+            queue.task_done()
+            if deprecated_rows:
+                results.append(pd.DataFrame(deprecated_rows))
+        except Exception as e:
+            print(f"Error processing item: {e}")
+            traceback.print_exc()
+
+def identify_deprecated_apps(app_list, gis, num_threads=10):
+    """Identify deprecated apps using threading."""
+    from queue import Queue
+    from threading import Thread
+    try:
+        queue = Queue()
+        results = []
+
+        for i, app in enumerate(app_list):
+            queue.put((i, app))
+
+        threads = []
+        for _ in range(num_threads):
+            worker = Thread(target=identify_deprecated_apps_q, args=(queue, gis, results))
+            worker.start()
+            threads.append(worker)
+
+        queue.join()
+
+        for worker in threads:
+            worker.join()
+
+        if results:
+            return pd.concat(results, ignore_index=True)
         else:
             return None
+
     except Exception as e:
         print(f"Error processing items: {e}")
         traceback.print_exc()
-        return None
+    
+        
 
 def add_dataframe_to_csv(df, csv_file):
 

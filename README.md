@@ -49,7 +49,6 @@ When prompted, enter the following details:
 - Your full Organization URL (e.g., `https://your-portal-url/portal/`)
 - Your admin username
 - Your admin password
-- The name of the CSV file to save results (e.g., `deprecated_apps.csv`)
 
 ### 3. Review the Output
 

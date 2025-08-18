@@ -2,13 +2,14 @@ from arcgis.gis import GIS
 import traceback
 import time
 import pandas as pd
+from datetime import datetime
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
 org_url = input("Enter your full Organization URL: ")
 username = input("Enter your admin username: ")
 password = input("Enter your admin password: ")
 query_param = 'type:"Web Mapping Application"'
-csv_table = input("Enter the name of the CSV file (e.g., deprecated_apps.csv): ")
+csv_table = f"deprecated_apps_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 owner_lookup = {}
 
 # Define the list of deprecated Configurable Web Apps and other url patterns

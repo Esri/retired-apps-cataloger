@@ -4,12 +4,11 @@ import time
 import pandas as pd
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
-org_url = "https://arcgis.com/"
-username = "test"
-password = "test"
-#API_Key = "your_api_key_here"	
+org_url = input("Enter your full Organization URL: ")
+username = input("Enter your admin username: ")
+password = input("Enter your admin password: ")
 query_param = 'type:"Web Mapping Application"'
-csv_table = "name_of_your_csv_file.csv"
+csv_table = input("Enter the name of the CSV file (e.g., deprecated_apps.csv): ")
 owner_lookup = {}
 
 # Define the list of deprecated Configurable Web Apps and other url patterns
@@ -33,7 +32,7 @@ deprecated_portal_apps = [
     "apps/LayerShowcase/index.html",
     "apps/LocalPerspective/index.html",
     "apps/MapCarousel/index.html",
-    "apps/MapsAndAppsGallery/index.html"
+    "apps/MapsAndAppsGallery/index.html",
     "apps/Styler/index.html",
     "apps/MapTools/index.html",
     "apps/MapAndAppGallery/index.html",
@@ -67,7 +66,7 @@ deprecated_portal_apps = [
     "apps/GeoForm/index.html",
     "apps/ImageMask/index.html",
     "apps/ImageVisit/index.html",
-    "apps/Viewer/index.html",
+    "apps/Viewer/index.html"
 ]
 
 # convert the deprecated portal apps to lower case for faster case insensitive comparison
@@ -78,7 +77,9 @@ def array_to_string(array):
 
     """
     Convert an array to a comma-separated string.
+    
     Variables: array (list of items)
+    
     Returns: Comma-separated string of items in the array
     """
 
@@ -88,7 +89,9 @@ def get_is_protected(item):
 
     """
     Check if the item is delete-protected.
+    
     Variables: item (item object)
+    
     Returns: 1 if protected, 0 otherwise
     """
 
@@ -104,7 +107,9 @@ def get_is_protected(item):
 def build_item_Url(itemId):
     """
     Build the URL for the item in the Enterprise Portal.
+    
     Variables: itemId (ID of the item)
+    
     Returns: URL string for the item
     """
 
@@ -114,7 +119,9 @@ def get_shared_groups(item):
 
     """
     Get the number of groups the item is shared with and their titles.
+
     Variables: item (item object)
+    
     Returns: Tuple containing the number of shared groups and a string of their titles
     """
     try:
@@ -135,7 +142,9 @@ def get_owner_categories(owner, gis):
 
     """
     Get the categories of the owner of the item.
+    
     Variables: owner (username of the item owner), gis (GIS object)
+    
     Returns: Comma-separated string of categories or an empty string if none
     """
 
@@ -161,7 +170,9 @@ def get_owner_categories(owner, gis):
 def convert_epoch_to_datetime(epoch_time):
     """
     Convert epoch time to a human-readable datetime string.
+
     Variables: epoch_time (epoch time in milliseconds)
+    
     Returns: Datetime string in the format 'YYYY-MM-DD HH:MM:SS'
     """
     if epoch_time is not None:
@@ -173,20 +184,34 @@ def get_list_of_deprecated_apps(apps):
 
     """
     Get a list of URLs from the items.
+
     Variables: apps (list of item objects)
+    
     Returns: List of URLs
     """
 
     app_list = []
     for app in apps:
-        app_url_lower = app.url.lower()
-        if "/apps" in app_url_lower:
-            if any(a in app_url_lower for a in deprecated_portal_apps):
-                app_list.append(app)
+        if app.url is not None:
+            app_url = app.url.lower() # Convert URL to lower case for case insensitive comparison
+            if "/apps" in app_url:
+                #search for deprecated apps in the URL
+                if any(a in app_url for a in deprecated_portal_apps):
+                    app_list.append(app)
     return app_list
 
 def identify_deprecated_apps_q(queue, gis, results):
-    """Helper function for identifying deprecated apps."""
+    """
+    Helper function for identifying deprecated apps.
+
+    Variables: 
+    queue (Queue object for threading)
+    gis (GIS object)
+    results (list to store results)
+    
+    returns: None, but appends results to the results list
+    
+    """
     while not queue.empty():
         try:
             work = queue.get()
@@ -230,7 +255,12 @@ def identify_deprecated_apps_q(queue, gis, results):
             traceback.print_exc()
 
 def identify_deprecated_apps(app_list, gis, num_threads=10):
-    """Identify deprecated apps using threading."""
+    """
+    Identify deprecated apps using threading.
+    Variables: app_list (list of item objects), gis (GIS object), num_threads (number of threads to use)
+    Returns: DataFrame containing deprecated apps or None if no deprecated apps found
+    
+    """
     from queue import Queue
     from threading import Thread
     try:
@@ -281,18 +311,13 @@ def main():
     Main function to connect to the GIS, search for items, identify deprecated apps, and save results to CSV.
     """
     try:
-        # Connect to GIS with username and password
-        #gis = GIS(org_url, username, password)
+        #Connect to Portal with username and password
+        gis = GIS(org_url, username, password)
 
-        # Connect to ArcGIS Online using API Key
-        #gis = GIS("https://www.arcgis.com", api_key=API_Key)
-
-        # Connect to ArcGIS Online using Pro credentials
-        gis = GIS("pro")
-        print(f"Connected to GIS: {gis.properties['urlKey']}.{gis.properties['customBaseUrl']} as {gis.users.me.username}")
+        #print(f"Connected to Portal: {gis.properties['urlKey']}.{gis.properties['customBaseUrl']} as {gis.users.me.username}")
 
         # Search for items
-        items = gis.content.search(query=query_param, max_items=1000)
+        items = gis.content.search(query=query_param)
         print(f"Found {len(items)} items matching the query.")
 
         # Identify deprecated apps

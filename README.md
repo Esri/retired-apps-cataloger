@@ -1,13 +1,15 @@
 # retired-apps-cataloger
 
-This Python script connects to an ArcGIS Enterprise Portal, searches for all "Web Mapping Application" items, and identifies those that use deprecated or retired configurable web app templates. The results are exported to a CSV file for further review.
+This Python script connects to an ArcGIS Enterprise Portal, searches for all "Web Mapping Application" and "AppBuilder Extension" items, and identifies those that use deprecated or retired configurable web app templates. The results are exported to a CSV file for further review.
 
 ## Features
 
 - Connects to ArcGIS Enterprise Portal using the ArcGIS API for Python.
-- Searches for all items of type "Web Mapping Application".
+- Searches for all items of type "Web Mapping Application" and "AppBuilder Extension".
 - Compares each item's URL against a list of known deprecated app templates.
+- Checks proxy restrictions and provides recommendations for proxy host configuration.
 - Collects metadata about each deprecated app, including owner, sharing, protection status, and more.
+- Automatically generates timestamped CSV output files.
 - Outputs the results to a CSV file.
 
 ## Requirements
@@ -42,9 +44,9 @@ You can run the script in two ways:
   python retired_apps_cataloger.py
   ```
 
-### 2. Enter Required Information
+### 2. Enter Required Information When Prompted
 
-When prompted, enter the following details:
+The script will prompt you to enter the following details interactively:
 
 - Your full Organization URL (e.g., `https://your-portal-url/portal/`)
 - Your admin username
@@ -52,17 +54,34 @@ When prompted, enter the following details:
 
 ### 3. Review the Output
 
-- The script will print the number of items found and whether any deprecated apps were identified.
-- Results are saved to the specified CSV file.
+- The script will first check for proxy restriction issues and report any findings.
+- It will print the number of items found matching the query (up to 10,000 items).
+- If deprecated apps are found, results are saved to an automatically generated timestamped CSV file (format: `deprecated_apps_YYYYMMDD_HHMMSS.csv`).
+- The script will display the execution time upon completion.
 
 ## Customization
 
 - **Deprecated Apps List:**  
   The list of deprecated app templates is defined in the `deprecated_portal_apps` variable. You can add or remove patterns as needed.
 
+- **Search Parameters:**  
+  The script searches for both "Web Mapping Application" and "AppBuilder Extension" types. You can modify the `query_param` variable to adjust the search criteria.
+
+- **Item Limit:**  
+  The script searches up to 10,000 items by default. You can modify the `max_items` parameter in the search function to change this limit.
+
 ## Output
 
-The CSV file includes columns such as:
+The script provides two types of output:
+
+### Console Output
+- Proxy restriction check results
+- Number of items found matching the search criteria
+- Confirmation when deprecated apps are found and saved
+- Script execution time
+
+### CSV File
+The automatically generated timestamped CSV file includes columns such as:
 - item_id
 - title
 - snippet
@@ -88,10 +107,12 @@ The CSV file includes columns such as:
 
 ## Troubleshooting
 
-- If you see `'python' is not recognized as an internal or external command`, either add Python to your system PATH or edit `run_retired_apps_cataloger.bat` to use the full path to your `python.exe`.
-- Ensure your credentials and portal URL are correct.
-- Make sure your account has sufficient privileges to search content and access user/group information.
-- If you encounter errors, review the printed traceback for details.
+- **Python not found:** If you see `'python' is not recognized as an internal or external command`, either add Python to your system PATH or edit `run_retired_apps_cataloger.bat` to use the full path to your `python.exe`.
+- **Credentials:** Ensure your credentials and portal URL are correct in the script configuration.
+- **Permissions:** Make sure your account has sufficient privileges to search content, access user/group information, and check portal administration settings.
+- **Proxy issues:** The script includes proxy restriction checking to help identify potential configuration issues.
+- **Performance:** The script processes up to 10,000 items and uses threading for improved performance when analyzing deprecated apps.
+- **Errors:** If you encounter errors, review the printed traceback for details.
 
 ## License
 

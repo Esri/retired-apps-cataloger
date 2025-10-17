@@ -3,12 +3,16 @@ import traceback
 import time
 import pandas as pd
 from datetime import datetime
+import json
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
+# org_url = input("Enter your full Organization URL: ")
+# username = input("Enter your admin username: ")
+# password = input("Enter your admin password: ")
 org_url = input("Enter your full Organization URL: ")
 username = input("Enter your admin username: ")
 password = input("Enter your admin password: ")
-query_param = 'type:"Web Mapping Application"'
+query_param = 'type:"Web Mapping Application" OR type:"AppBuilder Extension"'
 csv_table = f"deprecated_apps_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 owner_lookup = {}
 
@@ -114,7 +118,7 @@ def build_item_Url(itemId):
     Returns: URL string for the item
     """
 
-    return f"{org_url}home/item.html?id={itemId}"
+    return f"{org_url}/home/item.html?id={itemId}"
 
 def get_shared_groups(item):
 
@@ -193,6 +197,10 @@ def get_list_of_deprecated_apps(apps):
 
     app_list = []
     for app in apps:
+        if app.type == "AppBuilder Extension":
+            app_list.append(app)
+            continue
+         # Check if the app has a URL
         if app.url is not None:
             app_url = app.url.lower() # Convert URL to lower case for case insensitive comparison
             if "/apps" in app_url:
@@ -222,32 +230,28 @@ def identify_deprecated_apps_q(queue, gis, results):
             deprecated_rows = []
             numberOfSharedGroups, groups_ = get_shared_groups(app)
             owner = app.owner
-            owner_categories = get_owner_categories(owner, gis)
             app_url_lower = app.url.lower()
-            if "/apps" in app_url_lower and any(a in app_url_lower for a in deprecated_portal_apps):
-                deprecated_rows.append({
-                    "item_id": app.id,
-                    "title": app.title,
-                    "snippet": app.snippet,
-                    "type": app.type,
-                    "access": app.access,
-                    "url": app.url,
-                    "tags": array_to_string(app.tags),
-                    "typeKeywords": array_to_string(app.typeKeywords),
-                    "itemUrl": build_item_Url(app.id),
-                    "numViews": app.numViews,
-                    "modified": convert_epoch_to_datetime(app.modified),
-                    "lastEditDate": convert_epoch_to_datetime(app.modified),
-                    "lastViewed": convert_epoch_to_datetime(app.lastViewed),
-                    "created": convert_epoch_to_datetime(app.created),
-                    "protected": get_is_protected(app),
-                    "contentStatus": app.content_status,
-                    "owner": owner,
-                    "Owner_Category": owner_categories,
-                    "numberOfSharedGroups": numberOfSharedGroups,
-                    "groups_": groups_,
-                    "deleted": "",
-                })
+            deprecated_rows.append({
+                "item_id": app.id,
+                "title": app.title,
+                "snippet": app.snippet,
+                "type": app.type,
+                "access": app.access,
+                "url": app.url,
+                "tags": array_to_string(app.tags),
+                "typeKeywords": array_to_string(app.typeKeywords),
+                "itemUrl": build_item_Url(app.id),
+                "numViews": app.numViews,
+                "modified": convert_epoch_to_datetime(app.modified),
+                "lastEditDate": convert_epoch_to_datetime(app.modified),
+                "lastViewed": convert_epoch_to_datetime(app.lastViewed),
+                "created": convert_epoch_to_datetime(app.created),
+                "protected": get_is_protected(app),
+                "contentStatus": app.content_status,
+                "owner": owner,
+                "numberOfSharedGroups": numberOfSharedGroups,
+                "groups_": groups_
+            })
             queue.task_done()
             if deprecated_rows:
                 results.append(pd.DataFrame(deprecated_rows))
@@ -306,6 +310,116 @@ def add_dataframe_to_csv(df, csv_file):
         print(f"Error writing to CSV: {e}")
         traceback.print_exc()
 
+# Check if proxy restrictions are defined
+def checkProxy(portalUrl,token,scanResults):
+    from urllib.request import Request, urlopen
+    from urllib.parse import urlencode
+    from urllib.error import URLError
+    import json
+    try:
+        request = Request(portalUrl + '/portaladmin/security/config?f=json')
+        request.add_header('Referer', 'portalScan')
+        request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+        response = urlopen(request)
+        secConfig = json.loads(response.read().decode("utf-8"))
+        if 'error' in secConfig.keys():
+            print('Error checking Portal proxy restrictions\n{}'.format(secConfig['error']))
+        elif not secConfig.get('allowedProxyHosts', '') :
+            # Logic to help identify recommended hosts
+            recProxyHosts = []
+            # Check for federated Servers
+            params = {'f': 'json'}
+            request = Request(portalUrl + '/portaladmin/federation/servers?{}'.format(urlencode(params)))
+            request.add_header('Referer', 'portalScan')
+            request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+            response = urlopen(request)
+            fedServers = json.loads(response.read().decode("utf-8"))
+            for server in fedServers.get('servers', []):
+                recProxyHosts.append(server.get('url').split('/')[2].split(':')[0])
+                recProxyHosts.append(server.get('adminUrl').split('/')[2].split(':')[0])
+            # Check for service proxies with saved credentials
+            nextStart = 1
+            while nextStart > 0:
+                params = {'start': nextStart,
+                          'q': 'orgid:0123456789ABCDEF typekeywords:("Service Proxy")',
+                          'num': 100,
+                          'f': 'json'}
+                request = Request(portalUrl + '/sharing/rest/search?{}'.format(urlencode(params)))
+                request.add_header('Referer', 'portalScan')
+                request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+                response = urlopen(request)
+                proxyItems = json.loads(response.read().decode("utf-8"))
+                for item in proxyItems.get('results', []):
+                    sourceUrl = item.get('sourceUrl', '')
+                    if sourceUrl.startswith(('http://', 'https://')) and '.arcgis.com' not in sourceUrl:
+                        recProxyHosts.append(sourceUrl.split('/')[2].split(':')[0])
+                        infoUrl = sourceUrl.split('/rest/services/')[0] + '/rest/info?f=json'
+                        request = Request(infoUrl)
+                        try:
+                            response = urlopen(request)
+                        except URLError:
+                            pass
+                        else:
+                            infoJson = json.loads(response.read().decode("utf-8"))
+                            if 'owningSystemUrl' in infoJson:
+                                recProxyHosts.append(infoJson['owningSystemUrl'].split('/')[2].split(':')[0])
+                nextStart = proxyItems.get('nextStart', 0)
+            # Check for KML items
+            nextStart = 1
+            while nextStart > 0:
+                params = {'start': nextStart,
+                          'q': 'orgid:0123456789ABCDEF typekeywords:("kml")',
+                          'num': 100,
+                          'f': 'json'}
+                request = Request(portalUrl + '/sharing/rest/search?{}'.format(urlencode(params)))
+                request.add_header('Referer', 'portalScan')
+                request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+                response = urlopen(request)
+                kmlItems = json.loads(response.read().decode("utf-8"))
+                for item in kmlItems.get('results', []):
+                    kmlUrl = item.get('url', '')
+                    if kmlUrl.startswith(('http://', 'https://')) and '.arcgis.com' not in kmlUrl:
+                        recProxyHosts.append(kmlUrl.split('/')[2].split(':')[0])
+                nextStart = kmlItems.get('nextStart', 0)
+            # Check for web maps with GeoRSS or KML layers
+            nextStart = 1
+            while nextStart > 0:
+                params = {'start': nextStart,
+                          'q': 'orgid:0123456789ABCDEF type:("Web Map")',
+                          'num': 100,
+                          'f': 'json'}
+                request = Request(portalUrl + '/sharing/rest/search?{}'.format(urlencode(params)))
+                request.add_header('Referer', 'portalScan')
+                request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+                response = urlopen(request)
+                mapItems = json.loads(response.read().decode("utf-8"))
+                for item in mapItems.get('results', []):
+                    mapId = item.get('id', '')
+                    if mapId:
+                        request = Request(portalUrl + '/sharing/rest/content/items/{}/data'.format(mapId))
+                        request.add_header('Referer', 'portalScan')
+                        request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+                        response = urlopen(request)
+                        webmapJson = json.loads(response.read().decode("utf-8"))
+                        if 'operationalLayers' in webmapJson:
+                            for layer in webmapJson['operationalLayers']:
+                                if layer.get('layerType', '') in ('GeoRSS', 'KML') and layer.get('url', '').startswith(('http://', 'https://')):
+                                    recProxyHosts.append(layer['url'].split('/')[2].split(':')[0])
+                nextStart = mapItems.get('nextStart', 0)
+            # Remove references to the Portal hostname
+            params = {'f': 'json'}
+            request = Request(portalUrl + '/sharing/rest/portals/self?{}'.format(urlencode(params)))
+            request.add_header('Referer', 'portalScan')
+            request.add_header('X-Esri-Authorization', 'Bearer ' + token)
+            response = urlopen(request)
+            portalWAUrl = json.loads(response.read().decode("utf-8")).get('portalHostname')
+            recProxyHostsSet = set(recProxyHosts)
+            recProxyHostsSet.discard(portalUrl.split('/')[2].split(':')[0])
+            recProxyHostsSet.discard(portalWAUrl.split('/')[0])
+            scanResults.append({'id':'PS01', 'level':'Critical', 'test':'Proxy restrictions', 'result':'Proxy restrictions not set', 'recommended':recProxyHostsSet})
+    except Exception as e:
+        print('Error checking Portal proxy restrictions\n{}'.format(e))
+
 def main():
 
     """
@@ -317,8 +431,17 @@ def main():
 
         #print(f"Connected to Portal: {gis.properties['urlKey']}.{gis.properties['customBaseUrl']} as {gis.users.me.username}")
 
+        #Check proxy restrictions
+        scanResults = []
+        checkProxy(org_url,gis._con.token,scanResults)
+        if scanResults:
+            print(f"Proxy restriction issues found: {scanResults}")
+        else:
+            print("No proxy restriction issues found.")
+
         # Search for items
-        items = gis.content.search(query=query_param)
+        items = gis.content.search(query=query_param, max_items=10000)
+        #items = gis.content.search(query="*", max_items=10000)
         print(f"Found {len(items)} items matching the query.")
 
         # Identify deprecated apps

@@ -3,6 +3,7 @@ import traceback
 import time
 import pandas as pd
 from datetime import datetime
+import getpass
 import json
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
@@ -11,7 +12,8 @@ import json
 # password = input("Enter your admin password: ")
 org_url = input("Enter your full Organization URL: ")
 username = input("Enter your admin username: ")
-password = input("Enter your admin password: ")
+#In the batch file, obscure the password input for security
+password = getpass.getpass("Enter your admin password: ")
 query_param = 'type:"Web Mapping Application" OR type:"AppBuilder Extension"'
 csv_table = f"deprecated_apps_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 owner_lookup = {}
@@ -244,6 +246,7 @@ def identify_deprecated_apps_q(queue, gis, results):
                 "numViews": app.numViews,
                 "modified": convert_epoch_to_datetime(app.modified),
                 "lastEditDate": convert_epoch_to_datetime(app.modified),
+                #lastViewed is only available in ArcGIS Online
                 "lastViewed": convert_epoch_to_datetime(app.lastViewed),
                 "created": convert_epoch_to_datetime(app.created),
                 "protected": get_is_protected(app),
@@ -442,7 +445,7 @@ def main():
         # Search for items
         items = gis.content.search(query=query_param, max_items=10000)
         #items = gis.content.search(query="*", max_items=10000)
-        print(f"Found {len(items)} items matching the query.")
+        #print(f"Found {len(items)} items matching the query.")
 
         # Identify deprecated apps
         list_of_deprecated_apps = get_list_of_deprecated_apps(items)

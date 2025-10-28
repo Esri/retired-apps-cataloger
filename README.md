@@ -7,6 +7,7 @@ This Python script connects to an ArcGIS Enterprise Portal, searches for all "We
 - Connects to ArcGIS Enterprise Portal using the ArcGIS API for Python.
 - Searches for all items of type "Web Mapping Application" and "AppBuilder Extension".
 - Compares each item's URL against a list of known deprecated app templates.
+- Uses secure password input (getpass) to hide password characters when typing.
 - Checks proxy restrictions and provides recommendations for proxy host configuration.
 - Collects metadata about each deprecated app, including owner, sharing, protection status, and more.
 - Automatically generates timestamped CSV output files.
@@ -50,7 +51,7 @@ The script will prompt you to enter the following details interactively:
 
 - Your full Organization URL (e.g., `https://your-portal-url/portal/`)
 - Your admin username
-- Your admin password
+- Your admin password (input will be hidden for security using getpass)
 
 ### 3. Review the Output
 
@@ -94,7 +95,7 @@ The automatically generated timestamped CSV file includes columns such as:
 - numViews
 - modified
 - lastEditDate
-- lastViewed
+- lastViewed (Note: Only available in ArcGIS Online, not Enterprise Portal)
 - created
 - protected
 - contentStatus

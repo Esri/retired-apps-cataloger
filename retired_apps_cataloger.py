@@ -1,3 +1,28 @@
+# ------------------------------------------------------------------------------
+# Copyright 2025 Esri
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# ------------------------------------------------------------------------------
+# Name: retired_apps_cataloger.py
+# Description: Catalogs deprecated Configurable Web Apps and AppBuilder Extensions in an ArcGIS Enterprise Portal.
+# Version: 20251031
+# Requirements: ArcGIS Enterprise 11.0+ with ArcGIS API for Python installed
+# Required Arguments: Organization URL, Admin Username, Admin Password
+# Usage: python.exe retired_apps_cataloger.py -c:<Optional:command(s)> -i:<config_file>
+# Notes:Type 'python.exe retired_apps_cataloger.py' to display the usage and a list of valid command codes.
+# Author: Esri 
+# ------------------------------------------------------------------------------
+#!/usr/bin/env python
+
 from arcgis.gis import GIS
 import traceback
 import time
@@ -7,16 +32,13 @@ import getpass
 import json
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
-# org_url = input("Enter your full Organization URL: ")
-# username = input("Enter your admin username: ")
-# password = input("Enter your admin password: ")
-org_url = input("Enter your full Organization URL: ")
-username = input("Enter your admin username: ")
+ORG_URL = input("Enter your full Organization URL: ")
+USERNAME = input("Enter your admin username: ")
 #In the batch file, obscure the password input for security
-password = getpass.getpass("Enter your admin password: ")
-query_param = 'type:"Web Mapping Application" OR type:"AppBuilder Extension"'
-csv_table = f"deprecated_apps_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-owner_lookup = {}
+PASSWORD = getpass.getpass("Enter your admin password: ")
+QUERY_PARAM = 'type:"Web Mapping Application" OR type:"AppBuilder Extension"'
+CSV_TABLE = f"deprecated_apps_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+OWNER_LOOKUP = {}
 
 # Define the list of deprecated Configurable Web Apps and other url patterns
 deprecated_portal_apps = [
@@ -76,10 +98,6 @@ deprecated_portal_apps = [
     "apps/Viewer/index.html"
 ]
 
-# convert the deprecated portal apps to lower case for faster case insensitive comparison
-for i in range(len(deprecated_portal_apps)):
-    deprecated_portal_apps[i] = deprecated_portal_apps[i].lower()
-
 def array_to_string(array):
 
     """
@@ -120,7 +138,7 @@ def build_item_Url(itemId):
     Returns: URL string for the item
     """
 
-    return f"{org_url}/home/item.html?id={itemId}"
+    return f"{ORG_URL}/home/item.html?id={itemId}"
 
 def get_shared_groups(item):
 
@@ -155,8 +173,8 @@ def get_owner_categories(owner, gis):
     Returns: Comma-separated string of categories or an empty string if none
     """
 
-    if owner in owner_lookup:
-        return owner_lookup[owner]
+    if owner in OWNER_LOOKUP:
+        return OWNER_LOOKUP[owner]
     else:
         try:
             user = gis.users.get(owner)
@@ -164,7 +182,7 @@ def get_owner_categories(owner, gis):
                 categories = user.categories
                 if categories is not None and len(categories) > 0:
                     str_categories = array_to_string(categories)
-                    owner_lookup[owner] = str_categories
+                    OWNER_LOOKUP[owner] = str_categories
                     return str_categories
                 else:
                     return ""
@@ -313,8 +331,14 @@ def add_dataframe_to_csv(df, csv_file):
         print(f"Error writing to CSV: {e}")
         traceback.print_exc()
 
-# Check if proxy restrictions are defined
 def checkProxy(portalUrl,token,scanResults):
+
+    """
+    Check if proxy restrictions are defined in the Portal security configuration.
+    
+    Variables: portalUrl (URL of the Portal), token (authentication token), scanResults (list to store scan results)
+    
+    """
     from urllib.request import Request, urlopen
     from urllib.parse import urlencode
     from urllib.error import URLError
@@ -430,22 +454,23 @@ def main():
     """
     try:
         #Connect to Portal with username and password
-        gis = GIS(org_url, username, password)
-
-        #print(f"Connected to Portal: {gis.properties['urlKey']}.{gis.properties['customBaseUrl']} as {gis.users.me.username}")
-
+        gis = GIS(ORG_URL, USERNAME, PASSWORD)
+        print(f"Connected to GIS: {gis.properties.portalHostname}")
+        
+        # convert the deprecated portal apps to lower case for faster case insensitive comparison
+        for i in range(len(deprecated_portal_apps)):
+            deprecated_portal_apps[i] = deprecated_portal_apps[i].lower()
+        
         #Check proxy restrictions
         scanResults = []
-        checkProxy(org_url,gis._con.token,scanResults)
+        checkProxy(ORG_URL,gis._con.token,scanResults)
         if scanResults:
             print(f"Proxy restriction issues found: {scanResults}")
         else:
             print("No proxy restriction issues found.")
 
         # Search for items
-        items = gis.content.search(query=query_param, max_items=10000)
-        #items = gis.content.search(query="*", max_items=10000)
-        #print(f"Found {len(items)} items matching the query.")
+        items = gis.content.search(query=QUERY_PARAM, max_items=10000)
 
         # Identify deprecated apps
         list_of_deprecated_apps = get_list_of_deprecated_apps(items)
@@ -453,11 +478,10 @@ def main():
 
         # Combine all results into a single DataFrame
         if deprecated_app_df is not None and not deprecated_app_df.empty:
-            add_dataframe_to_csv(deprecated_app_df, csv_table)
-            print(f"Results saved to {csv_table}")
+            add_dataframe_to_csv(deprecated_app_df, CSV_TABLE)
+            print(f"Results saved to {CSV_TABLE}")
         else:
             print("No deprecated apps found.")
-
     except Exception as e:
         print(f"An error occurred: {e}")
         traceback.print_exc()

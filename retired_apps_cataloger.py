@@ -41,6 +41,7 @@ OWNER_LOOKUP = {}
 
 # Define the list of deprecated Configurable Web Apps and other url patterns
 deprecated_portal_apps = [
+    "apps/basic/index.html",
     "apps/webappviewer/index.html",
     "apps/webappviewer3d/index.html",
     "apps/3DViz/index.html",

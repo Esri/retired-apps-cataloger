@@ -29,7 +29,6 @@ import time
 import pandas as pd
 from datetime import datetime
 import getpass
-import json
 
 # Define variables for GIS Connection, query parameters, CSV file, and owner lookup
 ORG_URL = input("Enter your full Organization URL: ")
@@ -249,8 +248,6 @@ def identify_deprecated_apps_q(queue, gis, results):
             app = work[1]
             deprecated_rows = []
             numberOfSharedGroups, groups_ = get_shared_groups(app)
-            owner = app.owner
-            app_url_lower = app.url.lower()
             deprecated_rows.append({
                 "item_id": app.id,
                 "title": app.title,
@@ -269,7 +266,7 @@ def identify_deprecated_apps_q(queue, gis, results):
                 "created": convert_epoch_to_datetime(app.created),
                 "protected": get_is_protected(app),
                 "contentStatus": app.content_status,
-                "owner": owner,
+                "owner": app.owner,
                 "numberOfSharedGroups": numberOfSharedGroups,
                 "groups_": groups_
             })
